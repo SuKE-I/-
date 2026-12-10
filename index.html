@@ -1,1 +1,394 @@
-# -
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>情報 用語暗記アプリ</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#fff; --text:#222; --sub:#667; --main:#4a6cf7;
+    --ok:#2e9e5b; --ng:#e0453a; --border:#dde1ec; --warn:#f08c2e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#14161c; --card:#1e2129; --text:#eceef3; --sub:#9aa0b0; --border:#333846; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text);}
+  .wrap{max-width:560px;margin:0 auto;padding:16px;}
+  h1{font-size:20px;text-align:center;margin:12px 0 4px}
+  .card{background:var(--card);border-radius:16px;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.08);margin-top:14px}
+  .sub{color:var(--sub);font-size:13px}
+  .btn{display:block;width:100%;padding:14px;border:1px solid var(--border);background:var(--card);color:var(--text);
+       border-radius:12px;font-size:16px;margin-top:10px;cursor:pointer;text-align:left}
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:var(--main);color:#fff;border:none;text-align:center;font-weight:bold}
+  .btn.review{background:var(--warn);color:#fff;border:none;text-align:center;font-weight:bold}
+  .btn.center{text-align:center}
+  .btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+  .btn.ng{background:var(--ng);color:#fff;border-color:var(--ng)}
+  .btn.small{font-size:13px;padding:10px}
+  .btn:disabled{cursor:default}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chip{padding:8px 12px;border:1px solid var(--border);border-radius:20px;cursor:pointer;font-size:14px;background:var(--card)}
+  .chip.on{background:var(--main);color:#fff;border-color:var(--main)}
+  .question{font-size:18px;font-weight:bold;line-height:1.6;margin:16px 0 12px;overflow-wrap:anywhere}
+  .num{text-align:center}
+  .bar{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin-bottom:8px}
+  .bar>div{height:100%;background:var(--main);width:0;transition:width .3s}
+  .top{display:flex;justify-content:space-between;font-size:14px;color:var(--sub)}
+  .score{font-size:48px;font-weight:bold;text-align:center;margin:10px 0}
+  .item{padding:10px 0;border-bottom:1px solid var(--border);font-size:14px;line-height:1.5}
+  .item .a{font-weight:bold;color:var(--ok);margin-top:2px}
+  .hidden{display:none}
+  .feedback{text-align:center;font-weight:bold;margin-top:12px;min-height:24px}
+  .reviewBox{margin-top:22px;padding-top:16px;border-top:1px dashed var(--border)}
+  .badge{display:inline-block;background:var(--ng);color:#fff;border-radius:10px;padding:1px 9px;font-size:13px;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>情報 用語暗記アプリ</h1>
+  <div class="num sub">問題番号 1〜100</div>
+
+  <!-- スタート画面 -->
+  <div id="start" class="card">
+    <div><b>出題範囲</b></div>
+    <div class="chips" id="rangeChips"></div>
+    <div style="margin-top:18px"><b>順番</b></div>
+    <div class="chips" id="orderChips"></div>
+    <button class="btn primary" id="startBtn" style="margin-top:22px">スタート</button>
+
+    <div class="reviewBox">
+      <div><b>間違えた問題の復習</b><span class="badge hidden" id="wrongBadge">0</span></div>
+      <div class="sub" id="reviewInfo" style="margin-top:4px"></div>
+      <button class="btn review" id="reviewBtn">間違えた問題だけ復習する</button>
+      <button class="btn center small" id="showListBtn">間違いリストを見る</button>
+      <div id="wrongListStart" class="hidden" style="margin-top:8px"></div>
+      <button class="btn center small hidden" id="clearBtn">間違いリストをリセット</button>
+    </div>
+  </div>
+
+  <!-- クイズ画面 -->
+  <div id="quiz" class="card hidden">
+    <div class="top"><span id="progress"></span><span id="scoreNow"></span></div>
+    <div class="bar"><div id="barIn"></div></div>
+    <div class="num sub" id="qnum"></div>
+    <div class="question" id="qtext"></div>
+    <div id="choices"></div>
+    <div class="feedback" id="feedback"></div>
+    <button class="btn primary hidden" id="nextBtn">次へ</button>
+    <button class="btn center small" id="quitBtn" style="margin-top:16px">やめる</button>
+  </div>
+
+  <!-- 結果画面 -->
+  <div id="result" class="card hidden">
+    <div class="sub" style="text-align:center">結果</div>
+    <div class="score" id="finalScore"></div>
+    <div class="sub" style="text-align:center" id="finalRate"></div>
+    <div id="wrongList" style="margin-top:16px"></div>
+    <button class="btn primary" id="retryWrongBtn">間違えた問題だけやり直す</button>
+    <button class="btn center" id="backBtn">トップに戻る</button>
+  </div>
+</div>
+
+<script>
+// [番号, 問題文, 正解の用語]
+const DATA = [
+[1,"配列などから目的の値を見つけることを何というか。","探索"],
+[2,"配列の端から順番に一つずつ値を調べて目的の値を探すアルゴリズムを何というか。","線形探索"],
+[3,"探索範囲を半分に狭めることを繰り返して目的の値を探すアルゴリズムを何というか。","二分探索"],
+[4,"アルゴリズムが処理を実行する大まかな回数を何というか。","計算量"],
+[5,"線形探索の計算量を表す記法を何というか。","O(n)"],
+[6,"二分探索の計算量を表す記法を何というか。","O(log n)"],
+[7,"二分探索を行う際、あらかじめデータをどのような順番に並べておく必要があるか。","整列（ソート）済み"],
+[8,"隣り合うデータの大小を比較し、必要に応じて交換する整列方法を何というか。","バブルソート"],
+[9,"要素の中から最小値（または最大値）を見つけ出すことを繰り返す整列方法を何というか。","選択ソート"],
+[10,"データを小さい順に並べることを何というか。","昇順"],
+[11,"データを大きい順に並べることを何というか。","降順"],
+[12,"バブルソートで、隣り合うデータの順番を入れ替える操作を何というか。","交換"],
+[13,"選択ソートで、未整列の部分から選び出す基本的な値は何か（昇順の場合）。","最小値"],
+[14,"同じ種類の値をまとめて管理する仕組みを何というか。","配列"],
+[15,"配列の各要素を区別するために使用する番号を何というか。","添字（インデックス）"],
+[16,"問題を単純化・抽象化したものを何というか。","モデル"],
+[17,"モデルを作ることを何というか。","モデル化"],
+[18,"対象を模擬的に動作させ、結果を予測することを何というか。","シミュレーション"],
+[19,"実物を模したモデルを何というか。","物理モデル"],
+[20,"対象の構造を図で表したモデルを何というか。","図的モデル"],
+[21,"現象を数学的に表現したモデルを何というか。","数式モデル"],
+[22,"時間の経過を考える必要がないモデルを何というか。","静的モデル"],
+[23,"時間の経過とともに変化するモデルを何というか。","動的モデル"],
+[24,"偶然的な要素がないモデルを何というか。","確定的モデル"],
+[25,"偶然的な要素によって結果が決まるモデルを何というか。","確率的モデル"],
+[26,"モデル化の手順で、最初に明確にするものは何か。","目的"],
+[27,"モデル化の手順で、モデルの何を決定するか。","構造"],
+[28,"シミュレーションの条件などを表す変数を何というか。","パラメータ"],
+[29,"コピーしたときにセルの位置が自動的に変更される参照を何というか。","相対参照"],
+[30,"コピーしたときに同じ行や列を参照する参照を何というか。","絶対参照"],
+[31,"一定の範囲内で不規則かつ等確率で現れる数字の列を何というか。","乱数"],
+[32,"乱数を用いて確率的モデルのシミュレーションを行い、問題を解決する手法を何というか。","モンテカルロ法"],
+[33,"客がサービスを受ける順番を待つ行列を何というか。","待ち行列"],
+[34,"確率的モデルを用いて面積などを近似的に求める際に利用する数値を何というか。","乱数"],
+[35,"シミュレーションを行う際、対象を構成する条件や数量などを表すものを何というか。","パラメータ"],
+[36,"同一の建物や敷地内など、比較的狭い範囲で構築されるネットワークを何というか。","LAN"],
+[37,"複数のLANを結合した広域ネットワークを何というか。","WAN"],
+[38,"LANやWANが世界中に広まって発展したネットワークを何というか。","インターネット"],
+[39,"1台のホストコンピュータに複数の端末を接続して処理を行うシステムを何というか。","集中処理システム"],
+[40,"複数のコンピュータがネットワークを利用して処理を分担するシステムを何というか。","分散処理システム"],
+[41,"印刷の要求をプリンタに渡し、プリンタを共有するためのサーバを何というか。","プリントサーバ"],
+[42,"クライアントの代わりにWebサーバに接続するサーバを何というか。","プロキシサーバ"],
+[43,"コンピュータなどの時間の同期を行うサーバを何というか。","NTPサーバ"],
+[44,"Webページの提供などのサービスを行うサーバを何というか。","Webサーバ"],
+[45,"電子メールの送受信を行うサーバを何というか。","メールサーバ"],
+[46,"動画や音楽を配信するサーバを何というか。","ストリーミングサーバ"],
+[47,"異なるネットワークどうしを接続する機器を何というか。","ルータ"],
+[48,"同じLAN内で複数台のコンピュータを接続する機器を何というか。","スイッチングハブ"],
+[49,"異なるコンピュータどうしがネットワーク接続してデータをやり取りする場合の通信の取り決めを何というか。","通信プロトコル"],
+[50,"インターネットの通信を行う際に利用する、統一された通信プロトコルを何というか。","TCP/IP"],
+[51,"通信プロトコルの各階層の処理を示すデータを何というか。","ヘッダ"],
+[52,"ネットワークインタフェースカードに割り当てられた固有の識別番号を何というか。","MACアドレス"],
+[53,"ネットワークの構成を、クライアントとサーバで処理を分担する方式を何というか。","クライアントサーバシステム"],
+[54,"コンピュータどうしが対等な立場で直接通信する方式を何というか。","ピアツーピア（P2P）"],
+[55,"映像配信などで利用される、リアルタイムのデータ転送に関するプロトコルを何というか。","RTP"],
+[56,"TCP/IPで通信するコンピュータを識別するための個別番号を何というか。","IPアドレス"],
+[57,"インターネットに直接接続された機器に割り当てられるIPアドレスを何というか。","グローバルIPアドレス"],
+[58,"LAN内で管理されるコンピュータに使用するIPアドレスを何というか。","プライベートIPアドレス"],
+[59,"IPv4のIPアドレスは何ビットで構成されているか。","32ビット"],
+[60,"IPv6のIPアドレスは何ビットで構成されているか。","128ビット"],
+[61,"IPアドレスの中で、所属するネットワーク部の範囲を表すものを何というか。","サブネットマスク"],
+[62,"ネットワークの出入り口を表すアドレスを何というか。","デフォルトゲートウェイ"],
+[63,"IPアドレスを自動的に割り当てる機能およびプロトコルを何というか。","DHCP"],
+[64,"複数の端末を同時にインターネットに接続させるため、IPアドレスとポート番号を変換する技術を何というか。","NAPT（IPマスカレード）"],
+[65,"1台のコンピュータで複数のサービスを提供したり、複数のコンピュータと同時に通信したりするため、IPアドレスに付加する番号を何というか。","ポート番号"],
+[66,"組織内にあるコンピュータに付けられた名前を何というか。","ホスト名"],
+[67,"ネットワーク自体を表すアドレスを何というか。","ネットワークアドレス"],
+[68,"ネットワーク内のすべてのホストにパケットを送ることができるアドレスを何というか。","ブロードキャストアドレス"],
+[69,"国名や組織区分を含む、インターネットに接続している組織の名前を何というか。","ドメイン名"],
+[70,"スキーム名やドメイン名などを用いて表示するWebページのアドレスを何というか。","URL"],
+[71,"ドメイン名をIPアドレスに変換することを何というか。","名前解決"],
+[72,"名前解決を行う仕組みを何というか。","DNS"],
+[73,"DNSサーバに問い合わせを行う際、最初に問い合わせるルートサーバを何というか。","ルートDNSサーバ"],
+[74,"データを小さな単位に分割し、ヘッダ情報を付けて送信する単位を何というか。","パケット"],
+[75,"ネットワーク上でデータの通信経路を選択することを何というか。","ルーティング"],
+[76,"Webページを提供するコンピュータを何というか。","Webサーバ"],
+[77,"Webページを閲覧するときに利用する、暗号化されていないプロトコルを何というか。","HTTP"],
+[78,"Webページを閲覧するときに利用する、通信を暗号化したプロトコルを何というか。","HTTPS"],
+[79,"メールを送信・転送するときに利用するプロトコルを何というか。","SMTP"],
+[80,"メールを受信するときに利用するプロトコルの一つで、メールをダウンロードして読む方式を何というか。","POP3"],
+[81,"メールを受信するときに利用するプロトコルの一つで、メールサーバにアクセスして読む方式を何というか。","IMAP"],
+[82,"メールを保存しておく、メールサーバ内の利用者ごとの領域を何というか。","メールボックス"],
+[83,"Webページ閲覧時に、サーバの認証とデータの暗号化によって通信の安全性を確保する仕組みは何か。","SSL/TLS"],
+[84,"Webページを閲覧するために、URLから取り出してDNSサーバに問い合わせる情報は何か。","ドメイン名"],
+[85,"メールアドレスから取り出し、受信側のメールサーバを特定するために使用する情報は何か。","ドメイン名"],
+[86,"Webページを閲覧する際、利用者側のコンピュータからWebサーバに送るものを何というか。","HTTPリクエスト"],
+[87,"メール送受信で、送信側のメールサーバから受信側のメールサーバへメールを転送する際に使うプロトコルは何か。","SMTP"],
+[88,"企業や組織で導入される、情報セキュリティに対する指針や方針をまとめたものを何というか。","情報セキュリティポリシー"],
+[89,"本来アクセスする権限をもたない者が、IDやパスワードを入手してシステム内部に侵入することを何というか。","不正アクセス"],
+[90,"パスワードを総当たりで試す攻撃方法を何というか。","ブルートフォース攻撃"],
+[91,"パスワードを固定して、IDを変えながら総当たりで試す攻撃方法を何というか。","リバースブルートフォース攻撃"],
+[92,"辞書にある文字列を組み合わせたパスワードを使ってログインを試みる攻撃方法を何というか。","辞書攻撃"],
+[93,"コンピュータのシステムやソフトウェアに危害を加える悪質なプログラムを総称して何というか。","マルウェア"],
+[94,"正規のアクセスを許可し、不正なアクセスを拒否する機能を何というか。","アクセス制御"],
+[95,"管理者がファイルやフォルダに対してアクセス権を与えることを何というか。","アクセス権の設定"],
+[96,"インターネットを利用してLANにアクセスするとき、通信を暗号化して安全に利用する技術を何というか。","VPN"],
+[97,"データの誤りを検出するために、送信データに加える符号を何というか。","パリティビット"],
+[98,"自己増殖機能をもたないが、情報収集を主な目的とする悪質なプログラムを何というか。","スパイウェア"],
+[99,"ファイルを宿主として、プログラムの一部を書き換えて自己増殖する悪質なプログラムを何というか。","コンピュータウイルス"],
+[100,"利用者のシステムへのアクセスをできなくし、解除するために金銭を要求する悪質なプログラムを何というか。","ランサムウェア"]
+].map(d => ({num:d[0], q:d[1], ans:d[2]}));
+
+// 全ての正解（重複除去）→ ダミー選択肢の候補
+const ALL_ANSWERS = [...new Set(DATA.map(d=>d.ans))];
+
+const RANGES = [
+  {label:"1〜100（全部）", from:1, to:100},
+  {label:"1〜15 探索・整列", from:1, to:15},
+  {label:"16〜35 モデル化・シミュレーション", from:16, to:35},
+  {label:"36〜55 ネットワーク①", from:36, to:55},
+  {label:"56〜75 ネットワーク②", from:56, to:75},
+  {label:"76〜87 Web・メール", from:76, to:87},
+  {label:"88〜100 セキュリティ", from:88, to:100},
+];
+const ORDERS = [
+  {label:"ランダム", v:"random"},
+  {label:"番号順", v:"seq"},
+];
+
+const KEY = "info_wrongs_v1";   // 間違えた問題の番号（累積・端末に保存）
+
+let sel = {range:0, order:0};
+let questions = [], idx = 0, score = 0, wrongs = [], answered = false;
+
+const $ = id => document.getElementById(id);
+const shuffle = a => { a = a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+
+/* ===== 保存まわり ===== */
+function loadWrongs(){
+  try{ const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; }
+  catch(e){ return []; }
+}
+function saveWrongs(arr){ try{ localStorage.setItem(KEY, JSON.stringify(arr)); }catch(e){} }
+function addWrong(num){ const a = loadWrongs(); if(!a.includes(num)){ a.push(num); saveWrongs(a); } }
+function removeWrong(num){ const a = loadWrongs(); if(a.includes(num)){ saveWrongs(a.filter(n=>n!==num)); } }
+
+/* ===== 画面共通 ===== */
+function buildChips(containerId, items, key){
+  const box = $(containerId); box.innerHTML = "";
+  items.forEach((it,i)=>{
+    const d = document.createElement("div");
+    d.className = "chip" + (sel[key]===i ? " on":"");
+    d.textContent = it.label;
+    d.onclick = ()=>{ sel[key]=i; buildChips(containerId, items, key); };
+    box.appendChild(d);
+  });
+}
+function show(id){ ["start","quiz","result"].forEach(x=>$(x).classList.toggle("hidden", x!==id)); window.scrollTo(0,0); }
+
+function itemHTML(w){
+  return `<div class="item"><div>${w.num}. ${w.q}</div><div class="a">→ ${w.ans}</div></div>`;
+}
+
+function updateReviewArea(){
+  const nums = loadWrongs();
+  const n = DATA.filter(w=>nums.includes(w.num)).length;
+  const btn = $("reviewBtn");
+  $("wrongBadge").textContent = n;
+  $("wrongBadge").classList.toggle("hidden", n===0);
+  if(n>0){
+    btn.disabled = false; btn.style.opacity = 1;
+    btn.textContent = `間違えた ${n}問 だけ復習する`;
+    $("reviewInfo").textContent = "復習で正解するとリストから消えます。";
+    $("showListBtn").classList.remove("hidden");
+  } else {
+    btn.disabled = true; btn.style.opacity = .45;
+    btn.textContent = "間違えた問題はありません";
+    $("reviewInfo").textContent = "問題を間違えると、ここに自動で溜まります。";
+    $("showListBtn").classList.add("hidden");
+  }
+  $("wrongListStart").classList.add("hidden");
+  $("clearBtn").classList.add("hidden");
+  $("showListBtn").textContent = "間違いリストを見る";
+}
+
+function toggleList(){
+  const box = $("wrongListStart");
+  const open = box.classList.contains("hidden");
+  if(open){
+    const nums = loadWrongs();
+    const list = DATA.filter(w=>nums.includes(w.num)).sort((a,b)=>a.num-b.num);
+    box.innerHTML = list.map(itemHTML).join("");
+    box.classList.remove("hidden");
+    $("clearBtn").classList.remove("hidden");
+    $("showListBtn").textContent = "間違いリストを閉じる";
+  } else {
+    box.classList.add("hidden");
+    $("clearBtn").classList.add("hidden");
+    $("showListBtn").textContent = "間違いリストを見る";
+  }
+}
+
+function initStart(){
+  buildChips("rangeChips", RANGES, "range");
+  buildChips("orderChips", ORDERS, "order");
+  updateReviewArea();
+  show("start");
+}
+
+/* ===== クイズ ===== */
+function startQuiz(list){
+  questions = sel.order===0 ? shuffle(list) : list.slice().sort((a,b)=>a.num-b.num);
+  idx = 0; score = 0; wrongs = [];
+  show("quiz");
+  renderQ();
+}
+
+function renderQ(){
+  answered = false;
+  const q = questions[idx];
+  $("progress").textContent = `${idx+1} / ${questions.length}`;
+  $("scoreNow").textContent = `正解 ${score}`;
+  $("barIn").style.width = (idx/questions.length*100) + "%";
+  $("qnum").textContent = `問${q.num}`;
+  $("qtext").textContent = q.q;
+  $("feedback").textContent = "";
+  $("nextBtn").classList.add("hidden");
+
+  // 不正解の3つは全答えの中からランダム（正解と同じ文字列は除外）
+  const dummies = shuffle(ALL_ANSWERS.filter(a=>a!==q.ans)).slice(0,3);
+  const options = shuffle([{text:q.ans, ok:true}, ...dummies.map(d=>({text:d, ok:false}))]);
+
+  const box = $("choices"); box.innerHTML = "";
+  options.forEach((o,i)=>{
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = `${i+1}. ${o.text}`;
+    b.onclick = ()=>choose(b, o.ok, options, box);
+    box.appendChild(b);
+  });
+}
+
+function choose(btn, ok, options, box){
+  if(answered) return;
+  answered = true;
+  const q = questions[idx];
+  box.querySelectorAll(".btn").forEach((b,i)=>{ b.disabled = true; if(options[i].ok) b.classList.add("ok"); });
+  if(ok){
+    score++;
+    removeWrong(q.num);
+    $("feedback").textContent = "⭕ 正解！";
+    $("feedback").style.color = "var(--ok)";
+  } else {
+    btn.classList.add("ng");
+    wrongs.push(q);
+    addWrong(q.num);
+    $("feedback").textContent = `❌ 不正解　正解：${q.ans}`;
+    $("feedback").style.color = "var(--ng)";
+  }
+  $("scoreNow").textContent = `正解 ${score}`;
+  const nb = $("nextBtn");
+  nb.textContent = idx+1 < questions.length ? "次へ" : "結果を見る";
+  nb.classList.remove("hidden");
+}
+
+function next(){
+  idx++;
+  if(idx < questions.length) renderQ(); else finish();
+}
+
+function finish(){
+  $("barIn").style.width = "100%";
+  $("finalScore").textContent = `${score} / ${questions.length}`;
+  $("finalRate").textContent = `正答率 ${Math.round(score/questions.length*100)}%`;
+  const wl = $("wrongList");
+  if(wrongs.length){
+    wl.innerHTML = "<b>間違えた問題</b>" + wrongs.map(itemHTML).join("");
+    $("retryWrongBtn").classList.remove("hidden");
+  } else {
+    wl.innerHTML = '<div style="text-align:center;font-weight:bold">全問正解！🎉</div>';
+    $("retryWrongBtn").classList.add("hidden");
+  }
+  show("result");
+}
+
+/* ===== ボタン ===== */
+$("startBtn").onclick = ()=>{
+  const r = RANGES[sel.range];
+  startQuiz(DATA.filter(w=>w.num>=r.from && w.num<=r.to));
+};
+$("reviewBtn").onclick = ()=>{
+  const nums = loadWrongs();
+  const list = DATA.filter(w=>nums.includes(w.num));
+  if(list.length) startQuiz(list);
+};
+$("showListBtn").onclick = toggleList;
+$("clearBtn").onclick = ()=>{
+  if(confirm("間違いリストを全部消しますか？")){ saveWrongs([]); updateReviewArea(); }
+};
+$("nextBtn").onclick = next;
+$("quitBtn").onclick = ()=>{ if(confirm("途中でやめますか？")) initStart(); };
+$("retryWrongBtn").onclick = ()=>startQuiz(wrongs.slice());
+$("backBtn").onclick = initStart;
+
+initStart();
+</script>
+</body>
+</html>
